@@ -1,171 +1,133 @@
-# Ortsnetz-Auslastung Beta für Home-Assistant-Admins
+# Ortsnetz-Auslastung Beta für Home Assistant
 
-> **Beta 0.6.0b1:** Entwicklungsstand zum Testen der neuen optionalen Messfelder. Die stabile Integration bleibt unter [ha_ortsnetz_auslastung](https://github.com/thomaslehmann1234/ha_ortsnetz_auslastung) verfügbar.
+> **Beta 1.0.5b1:** Enthält die Änderungen aus Stable 1.0.5 und die optionale Übertragung des Notstromstatus.
+> Für den regulären Einsatz installiere [die stabile Integration](https://github.com/thomaslehmann1234/ha_ortsnetz_auslastung) aus dem HACS-Standardkatalog.
 
-Für den regulären Einsatz empfehlen wir die [stabile Integration](https://github.com/thomaslehmann1234/ha_ortsnetz_auslastung#readme). Suche im HACS-Standardkatalog nach **Ortsnetz-Auslastung**; ein benutzerdefiniertes Repository ist dafür nicht erforderlich. Dieses Beta-Repository ist ein optionaler Testkanal und nicht der empfohlene Installationsweg.
+## Projekt
 
-## Hinweise zum Beta-Test
+[Ortsnetz-Auslastung](https://www.ortsnetz-auslastung.de) zeigt freiwillig übermittelte Netzspannungen, Netzfrequenz und optionale PV-Prognosen auf einer öffentlichen Karte. Die Integration liest vorhandene Entitäten und überträgt alle fünf Minuten Messwerte, ohne Access Token.
 
-- Vor der Installation die Home-Assistant-Konfiguration und die bisherigen Integrationsdateien sichern. Eine separate HA-Testinstanz ist empfohlen.
-- Beta und Stable verwenden denselben Ordner und dieselbe Domain `ortsnetz_auslastung`. Sie können nicht parallel in derselben HA-Instanz installiert sein. Die bestehende Integration nicht löschen; ihre Konfiguration und Entitäts-IDs sollen erhalten bleiben.
-- HACS darf nicht beide Repositories gleichzeitig als Installationsquelle derselben Integration verwalten. Beim Wechsel die Installationsquelle gezielt auf Beta umstellen; nicht beide Versionen übereinander aktualisieren lassen.
-- Ohne GitHub-Releases verwendet HACS den Standardbranch `main`. Für den Test ist kein Release erforderlich; nach Aktualisierungen der Beta-Dateien Home Assistant neu starten.
-- Die Integration sendet sofort nach dem Start und danach alle fünf Minuten an die konfigurierte API. Nur reale Messwerte senden und pro Messquelle nur einen aktiven Sender betreiben. Keine Testwerte an die produktive API schicken.
-- Zum Rückwechsel die stabile Installationsquelle und die gesicherten Dateien wiederherstellen und Home Assistant neu starten. Die bestehende Integration und ihre Entitäten nicht löschen.
+## Beta installieren und aktualisieren
 
-Domain, Sensor-IDs und gespeicherte Einstellungen bleiben unverändert. Der Beta-Name kennzeichnet nur den installierten Entwicklungsstand.
+1. Sichere deine Home-Assistant-Konfiguration und die Integrationsdateien. Eine separate HA-Testinstanz wird empfohlen.
+2. Füge `https://github.com/thomaslehmann1234/ha_ortsnetz_auslastung_beta` in HACS als benutzerdefiniertes Repository der Kategorie **Integration** hinzu.
+3. Lade **Ortsnetz-Auslastung Beta** herunter und starte Home Assistant neu.
+4. Richte die Integration unter **Einstellungen → Geräte & Dienste** ein.
 
-Diese Anleitung richtet sich an Personen, die eine Home-Assistant-Instanz betreuen. Die HACS-Integration sendet die drei Phasenspannungen L1, L2 und L3 sowie den Standort deiner Instanz an die Ortsnetz-Auslastung-API. Nach dem ersten Senden werden die Werte alle fünf Minuten übertragen.
+Stable und Beta verwenden dieselbe Domain `ortsnetz_auslastung` und dieselben Entitäts-IDs. Installiere nicht beide gleichzeitig und lösche beim Wechsel nicht den bestehenden Konfigurationseintrag. Wechsle die HACS-Quelle bewusst. Für die Rückkehr zu Stable stelle die stabilen Integrationsdateien wieder her und starte HA neu.
 
-## Ortsnetz-Auslastung
-
-[Ortsnetz-Auslastung](https://www.ortsnetz-auslastung.de) visualisiert Spannungsmessungen, Netzfrequenzen und standortübergreifende Statistiken aus freiwillig teilnehmenden PV-Anlagen in Deutschland.
-
-Für eine Karte der öffentlichen Messpunkte steht zusätzlich das Community-Projekt [Ortsnetz Map](https://github.com/BeGiBue/ha-ortsnetz-auslastung) bereit.
+Eine Änderung der Beta-Version im Manifest startet Tests, hassfest und die HACS-Validierung. Nach erfolgreichem Durchlauf wird eine GitHub-Vorabversion erstellt. Vor dem Push wird nichts veröffentlicht.
 
 ## Voraussetzungen
 
-- Home Assistant mit installiertem [HACS](https://hacs.xyz/)
-- Drei numerische `sensor`-Entitäten für L1, L2 und L3; die Zustände müssen Voltwerte enthalten, z. B. `229.8`
+- Home Assistant und HACS.
+- Mindestens ein vorhandener Spannungssensor, der auf der öffentlichen Netzseite des Hausanschlusses misst.
+- Eine HTTPS-API-Adresse; Standard ist `https://www.ortsnetz-auslastung.de`.
+- Eine funktionierende Internetverbindung.
 
-Beim Einrichten legt die Integration zusätzlich die Entitäten **Netzspannungsstatus** und **Batteriespeicherempfehlung** an; ihre Werte erscheinen nach der ersten erfolgreichen Übertragung. Der Netzspannungsstatus ist der jeweils schlechteste Phasenstatus (`Normal`, `Warnung` oder `Kritisch`); die Attribute `L1`, `L2` und `L3` zeigen die Einzelbewertungen. Die Batteriespeicherempfehlung ist bei Überspannung `Laden`, bei Unterspannung `Entladen` und bei normaler Spannung `Keine Aktion`. Bei gleichzeitiger Über- und Unterspannung hat `Entladen` Vorrang. Beide Werte kommen in der Antwort der bestehenden Messübertragung zurück und erzeugen keinen zusätzlichen API-Aufruf. Schlägt eine Übertragung auch im zweiten Versuch fehl oder wird sie wegen eines fehlenden oder unplausiblen Spannungswerts übersprungen, sind beide Entitäten nicht verfügbar, bis die API wieder einen gültigen Wert liefert.
+Verwende Spannung und Frequenz auf der Netzseite des Smartmeters, nicht am Wechselrichterausgang oder in einem Insel-/Notstromkreis. Übertrage niemals künstliche Testmessungen an das Produktionssystem.
 
-- Optional: Eine numerische Forecast-Sensor-Entität mit dem erwarteten PV-Tagesertrag in kWh
-- Eine numerische Sensor-Entität für die Netzfrequenz in Hz, z. B. `50.01`
-- Vom Server-Admin bereitgestellte öffentliche API-Adresse per HTTPS
+## Konfiguration
 
-Die Integration ist nicht für Werte wie `unknown`, `unavailable` oder Text geeignet. In diesem Fall wird die betreffende Übertragung übersprungen und in den Home-Assistant-Protokollen vermerkt.
-
-Gemessene Phasenspannungen müssen zwischen 150 und 300 V liegen. Liefert ein ausgewählter Sensor genau `-1`, wird diese Phase von der Auswertung ausgeschlossen. Mindestens eine Phase muss eine gültige Spannung liefern; andere ungültige oder nicht verfügbare Werte verhindern weiterhin die Übertragung. Ausgeschlossene Phasen erscheinen als `unavailable` in den Statusattributen `L1`, `L2` und `L3`. Gesamtstatus und Batteriespeicherempfehlung bleiben für die gemessenen Phasen verfügbar.
-
-Die Sensorwerte `230`, `-1`, `-1` ergeben beispielsweise eine einphasige Messung. Alle drei Sensorfelder benötigen weiterhin eine Sensor-Entität; `-1` ist der Sensorzustand und keine Entitäts-ID für den Konfigurationsdialog.
-
-> **Wichtig:** Wähle für L1, L2 und L3 immer die Spannungs-Sensoren des Smartmeters deiner PV-Anlage aus. Wähle auch die Netzfrequenz bevorzugt vom selben Smartmeter. Andere Spannungs- oder Frequenzwerte, etwa von Steckdosen, Wechselrichtern oder einzelnen Geräten, bilden die Netzqualität am Anschluss nicht zuverlässig ab und dürfen nicht verwendet werden.
-
-## 1. Optionale Beta über HACS herunterladen
-
-[![Beta-Repository in HACS öffnen.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=thomaslehmann1234&repository=ha_ortsnetz_auslastung_beta&category=integration)
-
-Fahre nur fort, wenn du Beta-Änderungen testen möchtest. Für die Beta ist ein benutzerdefiniertes Repository erforderlich. Nutze den Button oben oder füge es manuell hinzu:
-
-1. Öffne **HACS** in Home Assistant.
-2. Öffne das Drei-Punkte-Menü und wähle **Benutzerdefinierte Repositories**.
-3. Trage diese Repository-URL ein:
-
-   ```text
-   https://github.com/thomaslehmann1234/ha_ortsnetz_auslastung_beta
-   ```
-
-4. Wähle als Kategorie **Integration** und bestätige mit **Hinzufügen**.
-5. Suche nach **Ortsnetz-Auslastung Beta** und wähle **Herunterladen**.
-
-Starte anschließend Home Assistant wie unten beschrieben neu.
-
-Stable und Beta verwenden dieselbe Integrationsdomain. Installiere nicht beide gleichzeitig und lösche beim Wechsel weder die bestehende Konfiguration noch die Entitäten. Beachte die Hinweise zum Beta-Test oben.
-
-## 2. Home Assistant neu starten
-
-Nach dem Download ist ein Neustart erforderlich:
-
-1. Öffne **Einstellungen → System**.
-2. Wähle oben rechts das Ein/Aus-Menü.
-3. Wähle **Home Assistant neu starten** und bestätige.
-
-Warte, bis Home Assistant wieder vollständig erreichbar ist.
-
-## 3. Integration einrichten
-
-1. Öffne **Einstellungen → Geräte & Dienste**.
-2. Klicke auf **Integration hinzufügen**.
-3. Suche nach **Ortsnetz-Auslastung Beta**.
-4. Fülle die Felder aus:
-
-   | Feld | Wert |
-   | --- | --- |
-   | API-Adresse | `https://www.ortsnetz-auslastung.de` oder `https://www.ortsnetz-auslastung.de/v1/measurements` |
-   | Sensor L1 | Sensor-Entität für Phase L1 |
-   | Sensor L2 | Sensor-Entität für Phase L2 |
-   | Sensor L3 | Sensor-Entität für Phase L3 |
-   | Anlagengröße (kWp) | Optional, für die Forecast-Übertragung erforderlich. Tatsächlich installierte Nennleistung der PV-Anlage in Kilowatt-Peak, z. B. `9.8` mit Punkt als Trenner. |
-   | PV-Forecast heute (kWh) | Optionaler Forecast-Sensor für den erwarteten PV-Ertrag des aktuellen Tages; wird nur mit konfigurierter Anlagengröße übertragen |
-   | Smartmeter Hersteller / Typ | Optionales, durchsuchbares Dropdown mit freier Eingabe (maximal 120 Zeichen). Vorhandene eigene Einträge bleiben erhalten. Die Angabe wird nur im Adminbereich der Ortsnetz-Auslastung angezeigt. |
-   | Netzfrequenz (Hz) | Frequenz-Sensor des Smartmeters, dessen Wert in Hertz geliefert wird |
-   | Batterie-Ladezustand / SOC (%) | Optionaler Sensor für den aktuellen Ladezustand, 0 bis 100 % |
-   | Nutzbare Batteriekapazität (kWh) | Optional. Tatsächliche nutzbare Kapazität eintragen, nicht den aktuellen Energieinhalt. Kein Wert ist vorbelegt. |
-   | Netzleistung gesamt (W) | Optionaler Sensor für die gesamte Wirkleistung am Hausanschluss: positiv = Netzbezug, negativ = Einspeisung |
-   | Breitengrad / Längengrad | Standardmäßig der Home-Assistant-Standort; bei Bedarf überschreiben |
-
-5. Bestätige die Einrichtung.
-
-Die Smartmeter-Auswahl wird lokal mit der Integration ausgeliefert und benötigt keine Online-Abfrage. Grundlage ist die bereinigte Stromzähler-Liste der [Tasmota Smart Meter Descriptors](https://tasmota.github.io/docs/Smart-Meter-Interface/#smart-meter-descriptors), ergänzt um gängige PV-Smartmeter. Die Liste ist keine Kompatibilitätsgarantie: Entscheidend sind weiterhin die verfügbaren Spannungs-Sensoren am Hausanschluss. Nicht gelistete Modelle können direkt im selben Feld eingegeben werden; das Feld darf auch leer bleiben.
-
-SOC, Batteriekapazität und Netzleistung sind für alle Nutzer direkt sichtbar und ausdrücklich optional. Die übrigen neuen Angaben stehen im standardmäßig eingeklappten Bereich **Weitere Messfelder (optional)**. Dieser lässt sich bei der Einrichtung und später unter **Konfigurieren** aufklappen:
-
-| Weitere Messfelder | Auswahl |
+| Feld | Bedeutung |
 | --- | --- |
-| Leistungsfaktor gesamt | Vorhandener Sensor mit einem Wert von 0 bis 1 oder in Prozent |
-| Scheinleistung gesamt | Vorhandener Sensor in VA oder kVA |
-| Stromstärke L1, L2, L3 | Je ein vorhandener Sensor in A oder mA |
-| Spannung L1, L2, L3: Minimum, Maximum, Mittelwert | Je ein vorhandener 5-Minuten-Statistiksensor in V |
-| Netzfrequenz: Minimum, Maximum, Mittelwert | Je ein vorhandener 5-Minuten-Statistiksensor in Hz |
+| API-Adresse | HTTPS-Basisadresse oder vollständiger Endpunkt `/v1/measurements`. Weiterleitungen werden nicht verfolgt. |
+| L1, L2, L3 | Vorhandenen Spannungssensor auswählen. Nicht gemessene Phasen leer lassen oder **Phase nicht gemessen (-1)** wählen. Die direkte Eingabe `-1` wird ebenfalls unterstützt. Mindestens eine Phase muss konfiguriert bleiben. |
+| Netzfrequenz | Optionaler vorhandener Frequenzsensor. |
+| **Notstromstatus übertragen** | Optionaler Schalter. Ausschalten beendet die Übertragung und Ereignisüberwachung; Sensor und Zustandszuordnungen bleiben gespeichert. |
+| **Notstrom-Statussensor** | Optionaler `sensor` oder `binary_sensor`. Bei Binärsensoren gilt **on = aktiv**, **off = nicht aktiv**. |
+| **Zustände: Notstrom aktiv / nicht aktiv** | Bei Statussensoren die tatsächlichen internen HA-Zustände in zwei getrennte Listen eintragen. Beide Listen sind anfangs leer; es gibt keine Herstellerprofile oder vorbelegten Werte. Unbekannte oder nicht zugeordnete Zustände werden nicht als inaktiv interpretiert. |
+| Speicher-Ladezustand | Optionaler Sensor, 0–100 %; null Prozent ist gültig. |
+| Nutzbare Batteriekapazität | Optionale feste Kapazität in kWh, 0–150. Keine Vorbelegung. Der Wert 0 bedeutet ausdrücklich kein Speicher. |
+| Netzleistung | Optionale gesamte Wirkleistung am öffentlichen Netzanschluss: positiv = Bezug, negativ = Einspeisung. |
+| Anlagengröße | Optionale installierte PV-Leistung in kWp; für die Übertragung einer PV-Prognose erforderlich. |
+| PV-Forecast heute | Optionaler erwarteter Tagesertrag in kWh. Maximal 10 kWh/kWp pro Tag. Fehlende oder ungültige Prognosen verhindern keine gültige Spannungsübertragung. |
+| Smartmeter Hersteller / Typ | Optionales durchsuchbares Auswahlfeld mit Freitext, maximal 120 Zeichen. |
+| Breitengrad / Längengrad | Standardmäßig der HA-Standort; die Koordinaten lassen sich überschreiben. |
 
-Alle Felder können leer bleiben. Die Integration liest nur die zugeordneten Sensorzustände und fragt keine zusätzlichen Geräte ab. Sie berechnet keine eigenen Min/Max/Mittelwerte; die ausgewählten Statistiksensoren müssen diese über dasselbe fünfminütige Messintervall liefern. Netzleistung darf nicht durch Wechselrichterleistung oder die Leistung nur einer Phase ersetzt werden. Sensoren mit umgekehrtem Vorzeichen müssen vor der Auswahl passend umgerechnet werden. kW werden nach W, kVA nach VA, mA nach A und ein Leistungsfaktor in Prozent nach 0 bis 1 umgerechnet.
+Dieselben Felder können unter **Konfigurieren** geändert oder geleert werden. Bestehende Konfigurationseinträge und IDs bleiben erhalten.
 
-Fehlende oder ungültige optionale Werte werden mit einem Protokollhinweis ausgelassen, ohne die Spannungsübertragung zu verhindern. Das gilt auch für widersprüchliche Statistikwerte (`min <= avg <= max`); bei 0 VA wird der Leistungsfaktor weggelassen. Genau `-1` bleibt bei phasenbezogenen Spannungsstatistiken und Stromstärken der Marker für nicht gemessene Werte. Nicht verfügbare optionale Werte werden nicht durch `0` ersetzt; SOC und Netzleistung dürfen aber tatsächlich 0 sein.
+### Notstrommeldungen
 
-Bei einer Basis-URL ergänzt die Integration automatisch `/v1/measurements`. Eine bereits vollständige Endpunkt-URL bleibt unverändert.
+Die Integration überträgt `emergency_power_active` nur, wenn die Übertragung eingeschaltet und ein Sensor ausgewählt ist:
 
-Die Integration sendet sofort einen ersten Datensatz und danach alle fünf Minuten. Die Kartenansicht aktualisiert sich im Live-Modus alle 15 Minuten; ein manuelles Neuladen zeigt den neuen Standort sofort.
+- Binärsensoren: `on` → `true`; `off` → `false`.
+- Statussensoren: Werte aus der Aktiv-Liste → `true`; Werte aus der Inaktiv-Liste → `false`. Alle anderen Werte → `null`. Groß-/Kleinschreibung und umgebende Leerzeichen werden ignoriert. Die Listen dürfen sich nicht überschneiden; unbekannte und nicht verfügbare Zustände dürfen nicht zugeordnet werden.
+- Die Einrichtung erfolgt unter **Konfigurieren**. Neue Einträge starten mit ausgeschalteter Übertragung und leeren Zuordnungslisten. Bestehende Binärsensor-Konfigurationen behalten ihr Verhalten. Das Leeren der Sensorauswahl deaktiviert die Übertragung ebenfalls; beim Ausschalten bleiben die Einstellungen für später erhalten.
+- `unknown`, `unavailable` oder eine fehlende Entität → `null`, niemals ein daraus abgeleiteter Stromausfall.
+- Tatsächliche Zustandswechsel lösen zusätzlich zum Fünfminutenintervall eine sofortige Übertragung aus. Reine Attributänderungen lösen keine Übertragung aus.
+- Bei aktivem Notstrom werden keine Spannung, Frequenz oder Netzleistung aus dem Inselnetz übertragen. Die Phasenwerte sind `-1`.
+- Ein bekannter Aktiv-/Inaktiv-Zustand kann auch bei nicht verfügbaren oder unplausiblen Spannungssensoren gemeldet werden. Bei einer solchen reinen Statusmeldung erhalten alle Phasen `-1`.
+- Ohne bekanntes, zugeordnetes Statussignal gelten weiterhin die bisherigen Plausibilitätsprüfungen für die Spannung.
 
-PV-Forecast und Anlagengröße können leer bleiben. Ohne konfigurierte Anlagengröße lässt die Integration einen ausgewählten Forecast weg und schreibt einen Hinweis ins Protokoll; die Spannungswerte werden weiterhin übertragen. Dasselbe gilt für Forecasts über dem API-Limit von 10 kWh je kWp pro Tag. Bei gültigen Angaben wird der spezifische Forecast-Ertrag als `Forecast (kWh) ÷ Anlagengröße (kWp) = kWh/kWp/Tag` berechnet. Die Integration verlässt sich nicht auf eine möglicherweise bereits serverseitig gespeicherte Anlagengröße, sondern sendet die konfigurierte Größe zusammen mit dem Forecast.
+Die API muss diese Erweiterung unterstützen, bevor die Beta installiert wird. Die Karte kennzeichnet ausdrückliche Notstrommeldungen mit einem durchgestrichenen Stecker und markiert veraltete Meldungen. **Notstrombetrieb ist eine Clientmeldung, kein Nachweis einer regionalen Netzstörung**; er kann auch bei einem Test oder manuell eingeschaltetem Inselbetrieb auftreten. `false` bedeutet Notstrom nicht aktiv, nicht unabhängig bestätigte Netzversorgung.
 
-Wenn du unter **Konfigurieren** die Batteriekapazität, die PV-Anlagengröße oder
-das Smartmeter-Modell leerst und speicherst, sendet die Integration mit der
-nächsten gültigen Messung ausdrücklich JSON-`null`. Der gespeicherte Serverwert
-wird dadurch gelöscht. Dafür ist der aktualisierte Server erforderlich; ältere
-Server behalten den bisherigen Wert. Wird ein Feld im API-Request weggelassen,
-bleibt sein gespeicherter Wert erhalten. Nach dem Leeren der PV-Anlagengröße
-werden auch keine Forecasts mehr gesendet. Historische Messwerte und Forecasts
-bleiben gespeichert.
+Die Karte behält ihre automatische Aktualisierung alle 15 Minuten bei. **Jetzt** lädt sofort neu; eine sofortige HA-Meldung löst keine automatische Aktualisierung bereits geöffneter Browser-Tabs aus.
 
-## Prüfung und Fehlerbehebung
+Messhardware, HA-Rechner, Router/Modem und Internetverbindung müssen für Live-Meldungen weiterhin funktionieren. Ein gestoppter Client oder eine fehlende Übertragung beweist keinen Stromausfall. Diese Version puffert keine Ereignisse offline und rekonstruiert keine Ausfälle nachträglich.
 
-Bei HTTP `403` (Standortsperre) und `422` (abgelehnte Messung) erfolgt kein unmittelbarer Wiederholungsversuch. Beide Statussensoren werden sofort als nicht verfügbar markiert. Der nächste reguläre Sendeversuch erfolgt nach fünf Minuten. Bei anderen Übertragungsfehlern bleibt der zweite Versuch nach fünf Sekunden bestehen.
+#### Beispiel für Sigenergy
 
-Nach der Einrichtung sollten die Daten nach spätestens fünf Minuten auf der Karte erscheinen. Home-Assistant-Protokolle findest du unter **Einstellungen → System → Protokolle**.
+Schalte unter **Konfigurieren** die Option **Notstromstatus übertragen** ein und wähle den Sigenergy-Sensor **Grid connection status**. Übernimm dessen tatsächliche Entitäts-ID und interne Zustände aus den HA-Entwicklerwerkzeugen; Namen und Zustände können je nach Integrationsversion abweichen.
 
-| Meldung | Ursache und Lösung |
+| Einstellung | Werte bei Integrationen mit den aktuellen Enum-Zuständen |
 | --- | --- |
-| `403 Forbidden` | Dieser Standort wurde durch den Server-Admin gesperrt. Standortangaben prüfen oder den Server-Admin kontaktieren. |
-| `422` / `Messung abgelehnt` | Die API hat die Messung abgelehnt. Sensorwerte und Konfiguration prüfen. |
-| `Spannungssensor … ist nicht verfügbar` | Eine ausgewählte Sensor-Entität hat keinen numerischen Wert. Entität und Einheit prüfen. |
-| `Netzfrequenz-Sensor … ist nicht verfügbar` | Der Frequenz-Sensor liefert keinen numerischen Hz-Wert. Entität und Einheit prüfen. |
-| `PV-Forecast wird nicht gesendet: Anlagengröße (kWp) fehlt` | Unter **Konfigurieren** die tatsächliche PV-Anlagengröße eintragen oder den Forecast-Sensor entfernen. Spannungswerte werden weiterhin gesendet. |
-| Kein Standort auf der Karte | Mindestens fünf Minuten warten, Karte neu laden und die HA-Protokolle prüfen. Besteht das Problem weiter, Zeitpunkt und Fehlermeldung an den Server-Admin geben. |
+| Zustände: Notstrom aktiv | `off_grid_auto`, `off_grid_manual` |
+| Zustände: Notstrom nicht aktiv | `on_grid` |
 
-API-Adresse, Sensoren, Koordinaten und PV-Angaben können nach der Einrichtung unter **Einstellungen → Geräte & Dienste → Ortsnetz-Auslastung → Konfigurieren** angezeigt und geändert werden. Der Standort wird beim ersten Messwert automatisch aus den Koordinaten erkannt.
+Beide Off-Grid-Zustände übertragen ausschließlich `"emergency_power_active": true`; automatisch und manuell werden nicht unterschieden. On-Grid überträgt `false`, unbekannt oder nicht verfügbar überträgt `null`. Ein YAML-Template oder Herstellerprofil ist nicht erforderlich.
 
-## Sensorübersetzungen und bestehende Automationen
+Verwende nicht **Grid sensor status**: Dieser Sensor meldet die Kommunikation mit Zähler/Gateway, nicht den Notstrombetrieb. Alarm 1010 und `grid_available` sind nicht Bestandteil dieses ersten Schritts.
 
-Die Sensornamen und die Zustandsanzeige stehen auf Deutsch und Englisch zur Verfügung. Intern verwenden beide Sensoren sprachunabhängige Zustandswerte; Home Assistant übersetzt diese für die Anzeige. Die API-Ampelfarben `green`, `yellow` und `red` werden dazu in `normal`, `warning` und `critical` umgewandelt.
+### Weitere optionale Messwerte
 
-Beim Update bleiben bestehende Entitäts-IDs und selbst vergebene Namen erhalten. Automationen, Skripte und Templates, die bisher deutsche Zustandswerte vergleichen, müssen auf die folgenden Werte umgestellt werden:
-
-| Bisheriger Wert | Neuer interner Wert |
+| Messgröße | Unterstützte Einheiten / Bedeutung |
 | --- | --- |
-| `Normal` | `normal` |
-| `Warnung` | `warning` |
-| `Kritisch` | `critical` |
-| `Laden` | `charge` |
-| `Entladen` | `discharge` |
-| `Keine Aktion` | `none` |
+| Leistungsfaktor | Betrag von 0–1 oder Prozent; wird bei 0 VA weggelassen. |
+| Scheinleistung | VA oder kVA. |
+| Stromstärke L1/L2/L3 | A oder mA; `-1` bedeutet nicht gemessen. |
+| Spannung L1/L2/L3: Minimum/Maximum/Durchschnitt | Vorhandene Statistiksensoren für dasselbe Übertragungsintervall. |
+| Frequenz: Minimum/Maximum/Durchschnitt | Vorhandene Statistiksensoren für dasselbe Übertragungsintervall. |
 
-Auch die Phasenattribute `L1`, `L2` und `L3` liefern jetzt `normal`, `warning` oder `critical`. Ihre Attributnamen bleiben unverändert. Vergleiche in Automationen verwenden die internen Werte, auch wenn die Oberfläche weiterhin die deutschen Texte anzeigt.
+Die Integration berechnet keine Statistiken und fragt keine zusätzlichen Geräte ab. Sie rechnet Einheiten anhand von `unit_of_measurement` um: beispielsweise `230000 mV → 230 V`, `50010 mHz → 50.01 Hz`, kW → W, kVA → VA und mA → A. Kompatible Einheiten wie kV, µV und kHz werden unterstützt. Der Ausschlussmarker `-1` bleibt erhalten. Numerische Werte ohne Einheit werden als Werte in der jeweiligen Zieleinheit interpretiert.
+
+Gemessene Spannungen müssen nach der Umrechnung zwischen 150 und 300 V liegen, Frequenzen zwischen 45 und 55 Hz. Fehlende, nicht endliche oder ungültige optionale Werte werden mit einem Protokollhinweis ausgelassen und nicht durch `0` ersetzt. Übertragene Statistiken müssen `Minimum ≤ Durchschnitt ≤ Maximum` erfüllen.
+
+### Minimum, Maximum und Durchschnitt
+
+Ordne unter **Konfigurieren → Weitere Messfelder (optional)** vorhandene Statistiksensoren für jede Phase und die Netzfrequenz zu. Durchschnitt, Mittelwert und die englische Bezeichnung Mean meinen dasselbe `_avg`-Feld.
+
+| Messgröße | Minimum | Maximum | Durchschnitt | Einheit |
+| --- | --- | --- | --- | --- |
+| Spannung L1 | `l1_v_min` | `l1_v_max` | `l1_v_avg` | V |
+| Spannung L2 | `l2_v_min` | `l2_v_max` | `l2_v_avg` | V |
+| Spannung L3 | `l3_v_min` | `l3_v_max` | `l3_v_avg` | V |
+| Netzfrequenz | `grid_frequency_hz_min` | `grid_frequency_hz_max` | `grid_frequency_hz_avg` | Hz |
+
+Die Integration berechnet diese Statistiken nicht selbst. Alle zugeordneten Sensoren müssen dasselbe fünfminütige Übertragungsintervall abdecken, nicht einen ganzen Tag oder die Zeit seit dem Gerätestart. Auch die Zuordnung einzelner Felder ist möglich. Verfügbare Statistiken müssen `min <= avg <= max` erfüllen; andernfalls werden die Statistikfelder dieser Messgröße mit einem Protokollhinweis ausgelassen und die übrigen Daten weiter übertragen. Fehlende Werte werden nicht durch `0` ersetzt. Statistiken ersetzen nicht die Sensoren für die aktuellen Phasenspannungen.
+
+### Start und Übertragung
+
+Nach einem HA-Neustart warten die erste Übertragung, der Fünfminuten-Timer und die Ereignisüberwachung des Notstromstatus auf den vollständigen Start von Home Assistant. Bei Einrichtung oder Neuladen in einer bereits laufenden HA-Instanz beginnt die Übertragung sofort. Für einzelne nicht verfügbare Sensoren gelten weiterhin die oben beschriebenen Prüfungen.
+
+## Rückmeldungsentitäten
+
+Die Antwort auf die vorhandene Messübertragung aktualisiert **Netzspannungsstatus** (Normal / Warnung / Kritisch) und **Speicherladungsempfehlung** (Laden / Entladen / Keine Aktion). Ausgeschlossene Phasen erhalten einen nicht verfügbaren Phasenstatus. Es ist kein zusätzlicher API-Aufruf erforderlich.
+
+Bei reinen Statusmeldungen ist keine Netzspannungsklassifizierung verfügbar; die API liefert einen nicht verfügbaren Spannungsstatus und keine Speicheraktion. Nach fehlgeschlagenen Anfragen bleiben die Rückmeldungen bis zur nächsten gültigen Antwort nicht verfügbar. HTTP 403/422 werden nicht unmittelbar wiederholt; vorübergehende Fehler führen zu einem erneuten Versuch nach fünf Sekunden. Das Entladen der Integration beendet die Ereignisüberwachung und ausstehende Übertragungen.
+
+## Tests
+
+Verwende Python 3.14, installiere `requirements_test.txt` und führe `pytest` aus. Die Tests decken Migration, Einrichtungs- und Optionsformulare, ausgeschlossene Phasen, Einheitenumrechnung, optionale Felder, Wiederholungen und Entladen, Notstrom-Zustandswechsel sowie den Vorabversions-Workflow ab.
 
 ## Datenschutz
 
-Die Integration übermittelt Koordinaten, Zeitstempel, die drei Spannungswerte, Netzfrequenz sowie Angaben zu PV-Anlage und Forecast. Nur bei entsprechender Konfiguration kommen SOC, Batteriekapazität, Netzleistung und die weiteren Messfelder hinzu. Optional wird Hersteller und Typ des Smartmeters übertragen; diese Angabe ist ausschließlich im geschützten Adminbereich sichtbar. Die öffentliche Karte zeigt Koordinaten nur gerastert mit etwa 100 Metern Genauigkeit. Die Integration sendet die eingetragenen Koordinaten jedoch ungerundet an den Server; die Rasterung betrifft nur die öffentliche Karte. Verwende bei Bedarf die überschreibbaren Koordinaten, um einen alternativen Standort zu senden.
+Der Client sendet die konfigurierten Koordinaten, den Messzeitpunkt und die ausgewählten Werte an die eingestellte API. Öffentliche Koordinaten werden auf ungefähr 100 Meter gerastert; die an die API gesendeten Koordinaten werden nicht gerundet. Der optionale Notstromstatus wird öffentlich auf der Karte angezeigt. Konfiguriere eine Entität nur, wenn du dieser Veröffentlichung zustimmst.
+
+## Projekt unterstützen
+
+[Sponsor werden über Ko-fi](https://ko-fi.com/thomaslehmann1234).
 
 ## Kontakt
 
-Fragen zur Integration, zur Datenübermittlung oder zu einem Standort bitte an [thomas.lehmann@gmx.info](mailto:thomas.lehmann@gmx.info).
+Fragen: [thomas.lehmann@gmx.info](mailto:thomas.lehmann@gmx.info).
