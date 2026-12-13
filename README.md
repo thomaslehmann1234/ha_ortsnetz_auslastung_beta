@@ -33,6 +33,7 @@ Verwende Spannung und Frequenz auf der Netzseite des Smartmeters, nicht am Wechs
 | --- | --- |
 | API-Adresse | HTTPS-Basisadresse oder vollständiger Endpunkt `/v1/measurements`. Weiterleitungen werden nicht verfolgt. |
 | L1, L2, L3 | Vorhandenen Spannungssensor auswählen. Nicht gemessene Phasen leer lassen oder **Phase nicht gemessen (-1)** wählen. Die direkte Eingabe `-1` wird ebenfalls unterstützt. Mindestens eine Phase muss konfiguriert bleiben. |
+| **Publish battery and grid power at the measurement point** | Off by default. See [Publish energy data](docs/energy-data-publication.md). |
 | Netzfrequenz | Optionaler vorhandener Frequenzsensor. |
 | **Notstromstatus übertragen** | Optionaler Schalter. Ausschalten beendet die Übertragung und Ereignisüberwachung; Sensor und Zustandszuordnungen bleiben gespeichert. |
 | **Notstrom-Statussensor** | Optionaler `sensor` oder `binary_sensor`. Bei Binärsensoren gilt **on = aktiv**, **off = nicht aktiv**. |
