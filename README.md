@@ -1,6 +1,6 @@
 # Ortsnetz-Auslastung Beta für Home Assistant
 
-> **Beta 1.0.5b4:** Notstromwechsel werden bei Verbindungsverlust bis zu 70 Stunden lokal gepuffert.
+> **Beta 1.2.0b4:** Notstromwechsel werden bei Verbindungsverlust bis zu 70 Stunden lokal gepuffert.
 > Für den regulären Einsatz installiere [die stabile Integration](https://github.com/thomaslehmann1234/ha_ortsnetz_auslastung) aus dem HACS-Standardkatalog.
 
 ## Projekt
