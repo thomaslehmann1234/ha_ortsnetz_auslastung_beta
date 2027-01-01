@@ -36,7 +36,7 @@ Verwende Spannung und Frequenz auf der Netzseite des Smartmeters, nicht am Wechs
 | **Publish battery and grid power at the measurement point** | Off by default. See [Publish energy data](docs/energy-data-publication.md). |
 | Netzfrequenz | Optionaler vorhandener Frequenzsensor. |
 | **Notstromstatus übertragen** | Optionaler Schalter. Ausschalten beendet die Übertragung und Ereignisüberwachung; Sensor und Zustandszuordnungen bleiben gespeichert. |
-| **Notstrom-Statussensor** | Optionaler `sensor` oder `binary_sensor`. Bei Binärsensoren gilt **on = aktiv**, **off = nicht aktiv**. |
+| **Notstrom-Statussensor** | Optionaler `sensor` oder `binary_sensor`. Bei Binärsensoren gilt standardmäßig **on = Notstrom**, **off = Netzbetrieb**. Die Zuordnung kann umgekehrt werden. |
 | **Zustände: Notstrom aktiv / nicht aktiv** | Bei Statussensoren die tatsächlichen internen HA-Zustände in zwei getrennte Listen eintragen. Beide Listen sind anfangs leer; es gibt keine Herstellerprofile oder vorbelegten Werte. Unbekannte oder nicht zugeordnete Zustände werden nicht als inaktiv interpretiert. |
 | Speicher-Ladezustand | Optionaler Sensor, 0–100 %; null Prozent ist gültig. |
 | Nutzbare Batteriekapazität | Optionale feste Kapazität in kWh, 0–150. Keine Vorbelegung. Der Wert 0 bedeutet ausdrücklich kein Speicher. |
@@ -52,7 +52,7 @@ Dieselben Felder können unter **Konfigurieren** geändert oder geleert werden. 
 
 Die Integration überträgt `emergency_power_active` nur, wenn die Übertragung eingeschaltet und ein Sensor ausgewählt ist:
 
-- Binärsensoren: `on` → `true`; `off` → `false`.
+- Binärsensoren melden standardmäßig bei `on` aktiven Notstrom und bei `off` Netzbetrieb. Meldet der Sensor `on` bei vorhandenem Netz, aktiviere **Zustand umkehren (nur Binärsensoren)**. Der Schalter ist standardmäßig aus.
 - Statussensoren: Werte aus der Aktiv-Liste → `true`; Werte aus der Inaktiv-Liste → `false`. Alle anderen Werte → `null`. Groß-/Kleinschreibung und umgebende Leerzeichen werden ignoriert. Die Listen dürfen sich nicht überschneiden; unbekannte und nicht verfügbare Zustände dürfen nicht zugeordnet werden.
 - Die Einrichtung erfolgt unter **Konfigurieren**. Neue Einträge starten mit ausgeschalteter Übertragung und leeren Zuordnungslisten. Bestehende Binärsensor-Konfigurationen behalten ihr Verhalten. Das Leeren der Sensorauswahl deaktiviert die Übertragung ebenfalls; beim Ausschalten bleiben die Einstellungen für später erhalten.
 - `unknown`, `unavailable` oder eine fehlende Entität → `null`, niemals ein daraus abgeleiteter Stromausfall.
