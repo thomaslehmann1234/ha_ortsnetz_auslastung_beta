@@ -1,6 +1,6 @@
 # Ortsnetz-Auslastung Beta für Home Assistant
 
-> **Beta 1.0.5b3:** Die Zuordnung von Notstrom und Netzbetrieb lässt sich für Binärsensoren umkehren.
+> **Beta 1.0.5b4:** Notstromwechsel werden bei Verbindungsverlust bis zu 70 Stunden lokal gepuffert.
 > Für den regulären Einsatz installiere [die stabile Integration](https://github.com/thomaslehmann1234/ha_ortsnetz_auslastung) aus dem HACS-Standardkatalog.
 
 ## Projekt
@@ -65,7 +65,9 @@ Die API muss diese Erweiterung unterstützen, bevor die Beta installiert wird. D
 
 Die Karte behält ihre automatische Aktualisierung alle 15 Minuten bei. **Jetzt** lädt sofort neu; eine sofortige HA-Meldung löst keine automatische Aktualisierung bereits geöffneter Browser-Tabs aus.
 
-Messhardware, HA-Rechner, Router/Modem und Internetverbindung müssen für Live-Meldungen weiterhin funktionieren. Ein gestoppter Client oder eine fehlende Übertragung beweist keinen Stromausfall. Diese Version puffert keine Ereignisse offline und rekonstruiert keine Ausfälle nachträglich.
+Messhardware, HA-Rechner, Router/Modem und Internetverbindung müssen für Live-Meldungen weiterhin funktionieren. Ein gestoppter Client oder eine fehlende Übertragung beweist keinen Stromausfall.
+
+Bei fehlender Verbindung speichert Home Assistant bestätigte Notstromwechsel lokal über einen Neustart hinweg. Bei der nächsten erfolgreichen Übertragung sendet die Integration zuerst den aktuellen Zustand, dann die gespeicherten Wechsel mit ihrem ursprünglichen Zeitstempel und ohne Spannungswerte. Einträge werden nach 70 Stunden verworfen. Zwischenliegende Zeitfenster werden nicht nachträglich aufgefüllt. Wechsel, die Home Assistant während eines eigenen Ausfalls nicht beobachtet, können nicht nachgemeldet werden.
 
 #### Beispiel für Sigenergy
 

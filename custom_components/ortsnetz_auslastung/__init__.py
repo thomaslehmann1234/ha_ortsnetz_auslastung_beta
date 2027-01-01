@@ -25,6 +25,7 @@ from homeassistant.loader import async_get_integration
 from .const import CONF_API_URL, CONF_GRID_FREQUENCY_ENTITY, CONF_L1_ENTITY, CONF_L2_ENTITY, CONF_L3_ENTITY, CONF_LATITUDE, CONF_LONGITUDE, CONF_PLANT_CAPACITY_KWP, CONF_PV_FORECAST_ENTITY, CONF_SMARTMETER_MODEL, DOMAIN, MAX_PHASE_VOLTAGE_V, MIN_PHASE_VOLTAGE_V, PLATFORMS, status_signal, storage_recommendation_signal
 from .const import CONF_BATTERY_CAPACITY, CONF_PUBLISH_ENERGY_DATA, OPTIONAL_MEASUREMENT_UNITS
 from .emergency import emergency_entity, emergency_status
+from .emergency_queue import REPLAY_BATCH_SIZE, EmergencyQueue
 
 _LOGGER = logging.getLogger(__name__)
 _UNSET = object()
@@ -121,17 +122,58 @@ def _publish(hass: HomeAssistant, entry: ConfigEntry, status: dict | None = None
     async_dispatcher_send(hass, storage_recommendation_signal(entry.entry_id), recommendation)
 
 
-async def _send(hass: HomeAssistant, entry: ConfigEntry, emergency_state=_UNSET) -> None:
-    """Serialize reports and retain the mapped status of each event."""
+async def _send(
+    hass: HomeAssistant, entry: ConfigEntry, emergency_state=_UNSET, *,
+    measurement=_UNSET, record_transition: bool = False,
+) -> None:
+    """Serialize uploads and replay only after a current measurement succeeds."""
+    if measurement is _UNSET:
+        measurement = _prepare_measurement(hass, entry, emergency_state)
     runtime = getattr(entry, "runtime_data", None)
     if runtime is None:
-        await _send_measurement(hass, entry, emergency_state)
+        await _send_measurement(hass, entry, measurement)
         return
+    queue = runtime.get("emergency_queue")
+    if queue is not None and record_transition and measurement is not None and queue.matches(*measurement):
+        # Store before attempting the POST, even if another request holds the send lock.
+        await queue.async_add(measurement[1])
     async with runtime["send_lock"]:
-        await _send_measurement(hass, entry, emergency_state)
+        if queue is not None:
+            await queue.async_prune_expired()
+        accepted = await _send_measurement(hass, entry, measurement, queue=queue)
+        if queue is None or accepted is None or not queue.matches(*accepted):
+            return
+        live_timestamp = accepted[1]["observed_at"]
+        await queue.async_acknowledge(live_timestamp)
+        older = [event for event in queue.events if event["observed_at"] < live_timestamp]
+        for event in older[:REPLAY_BATCH_SIZE]:
+            if queue.is_expired(event["observed_at"]):
+                await queue.async_acknowledge(event["observed_at"])
+                continue
+            historical = {
+                **event,
+                **queue.location,
+                "l1_v": -1,
+                "l2_v": -1,
+                "l3_v": -1,
+            }
+            if await _send_measurement(hass, entry, (queue.url, historical), historical=True) is None:
+                break
+            await queue.async_acknowledge(event["observed_at"])
 
 
-async def _send_measurement(hass: HomeAssistant, entry: ConfigEntry, emergency_state=_UNSET) -> None:
+def _measurement_url(data: dict) -> str:
+    url = data[CONF_API_URL].rstrip("/")
+    if not url.endswith("/v1/measurements"):
+        url = f"{url}/v1/measurements"
+    return url
+
+
+def _prepare_measurement(
+    hass: HomeAssistant, entry: ConfigEntry, emergency_state=_UNSET, *,
+    observed_at: datetime | None = None,
+) -> tuple[str, dict] | None:
+    """Capture a measurement synchronously before it can queue behind a send."""
     # Options override the initial setup data.
     data = {**entry.data, **entry.options}
     entity_id = emergency_entity(data)
@@ -152,8 +194,7 @@ async def _send_measurement(hass: HomeAssistant, entry: ConfigEntry, emergency_s
         values = [-1.0, -1.0, -1.0]
     if any(value is None for value in values):
         _LOGGER.warning("Spannungssensor für Ortsnetz-Auslastung ist nicht verfügbar")
-        _publish(hass, entry)
-        return
+        return None
     invalid_phases = [
         f"L{index}={value:g} V"
         for index, value in enumerate(values, start=1)
@@ -165,13 +206,11 @@ async def _send_measurement(hass: HomeAssistant, entry: ConfigEntry, emergency_s
             "Erwartet werden Werte zwischen %g und %g V oder -1 für ausgeschlossene Phasen; Sensor-Auswahl und Einheit prüfen.",
             ", ".join(invalid_phases), MIN_PHASE_VOLTAGE_V, MAX_PHASE_VOLTAGE_V,
         )
-        _publish(hass, entry)
-        return
+        return None
     if emergency is None and all(value == -1 for value in values):
         _LOGGER.warning("Ortsnetz-Auslastung sendet keine Messung: Mindestens eine Phase muss gemessen werden")
-        _publish(hass, entry)
-        return
-    observed = datetime.now(UTC).replace(microsecond=0)
+        return None
+    observed = (observed_at or datetime.now(UTC)).replace(microsecond=0)
     runtime = getattr(entry, "runtime_data", None)
     if runtime is not None:
         # The API's idempotency key has second precision. Rapid on/off events
@@ -183,7 +222,6 @@ async def _send_measurement(hass: HomeAssistant, entry: ConfigEntry, emergency_s
         "observed_at": observed.isoformat().replace("+00:00", "Z"),
         "latitude": data[CONF_LATITUDE], "longitude": data[CONF_LONGITUDE],
         "l1_v": values[0], "l2_v": values[1], "l3_v": values[2],
-        "integration_version": str((await async_get_integration(hass, DOMAIN)).version),
     }
     if entity_id:
         payload["emergency_power_active"] = emergency
@@ -228,19 +266,50 @@ async def _send_measurement(hass: HomeAssistant, entry: ConfigEntry, emergency_s
         for field in ("grid_frequency_hz", "grid_power_w", *OPTIONAL_MEASUREMENT_UNITS):
             if field not in ("battery_soc_percent",):
                 payload.pop(field, None)
-    url = data[CONF_API_URL].rstrip("/")
-    if not url.endswith("/v1/measurements"):
-        url = f"{url}/v1/measurements"
+    return _measurement_url(data), payload
+
+
+async def _send_measurement(
+    hass: HomeAssistant, entry: ConfigEntry, measurement: tuple[str, dict] | None, *,
+    queue: EmergencyQueue | None = None, historical: bool = False,
+) -> tuple[str, dict] | None:
+    if measurement is None:
+        _publish(hass, entry)
+        return None
+    url, payload = measurement
     # Entries saved before the HTTPS check may still contain an http:// address.
     if not url.lower().startswith("https://"):
         _LOGGER.error("Ortsnetz-Auslastung sendet keine Messung: Die API-Adresse muss mit https:// beginnen; bitte unter Konfigurieren korrigieren")
-        return
+        return None
 
+    version = None if historical else str((await async_get_integration(hass, DOMAIN)).version)
     session = async_get_clientsession(hass)
-    for attempt in range(2):
+    for attempt in range(1 if historical else 2):
+        if queue is not None and queue.events and queue.matches(url, payload):
+            data = {**entry.data, **entry.options}
+            entity_id = emergency_entity(data)
+            state = hass.states.get(entity_id) if entity_id else None
+            current = emergency_status(data, state.state if state else None)
+            if current is not payload["emergency_power_active"] or (
+                queue.events[-1]["observed_at"] > payload["observed_at"]
+            ):
+                # A switch may have happened while waiting for the lock or the short retry.
+                measurement = _prepare_measurement(hass, entry)
+                if measurement is None:
+                    _publish(hass, entry)
+                    return None
+                if not queue.matches(*measurement):
+                    # An options update is about to reload this entry.
+                    return None
+                url, payload = measurement
+        if version is not None:
+            payload["integration_version"] = version
+        values = (payload["l1_v"], payload["l2_v"], payload["l3_v"])
         try:
             async with session.post(url, json=payload, timeout=10, allow_redirects=False) as response:
                 if response.status < 300:
+                    if historical:
+                        return url, payload
                     try:
                         result = await response.json(content_type=None)
                     except ValueError:
@@ -264,7 +333,7 @@ async def _send_measurement(hass: HomeAssistant, entry: ConfigEntry, emergency_s
                     if recommendation not in ("charge", "discharge", "none"):
                         recommendation = None
                     _publish(hass, entry, status, recommendation)
-                    return
+                    return url, payload
                 if response.status in (403, 422):
                     if response.status == 403:
                         _LOGGER.error(
@@ -274,40 +343,60 @@ async def _send_measurement(hass: HomeAssistant, entry: ConfigEntry, emergency_s
                         _LOGGER.error(
                             "Ortsnetz-API hat die Messung abgelehnt (HTTP 422); Sensorwerte und Konfiguration prüfen"
                         )
-                    _publish(hass, entry)
-                    return
+                    if not historical:
+                        _publish(hass, entry)
+                    return None
                 _LOGGER.warning("Ortsnetz-API antwortete mit HTTP %s", response.status)
         except (asyncio.TimeoutError, aiohttp.ClientError, OSError) as error:
             _LOGGER.warning("Ortsnetz-Messung konnte nicht gesendet werden: %s", error)
-        if attempt == 0:
+        if attempt == 0 and not historical:
             await asyncio.sleep(5)
-    _publish(hass, entry)
+    if not historical:
+        _publish(hass, entry)
+    return None
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    entry.runtime_data = {"send_lock": asyncio.Lock(), "last_observed": None}
+    data = {**entry.data, **entry.options}
+    backup_entity = emergency_entity(data)
+    queue = None
+    last_observed = None
+    if backup_entity:
+        queue = EmergencyQueue(hass, entry.entry_id, _measurement_url(data), data[CONF_LATITUDE], data[CONF_LONGITUDE])
+        last_observed = await queue.async_load()
+    entry.runtime_data = {
+        "send_lock": asyncio.Lock(), "last_observed": last_observed, "emergency_queue": queue,
+    }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     @callback
-    def start_send(_: datetime | None = None) -> None:
-        """Run each send as an entry task so unloading cancels it, including the retry wait."""
-        entry.async_create_background_task(hass, _send(hass, entry), f"{DOMAIN}_send_{entry.entry_id}")
+    def start_send(now: datetime | None = None) -> None:
+        """Capture the current measurement before scheduling the upload."""
+        measurement = _prepare_measurement(hass, entry, observed_at=now)
+        entry.async_create_background_task(
+            hass, _send(hass, entry, measurement=measurement), f"{DOMAIN}_send_{entry.entry_id}"
+        )
 
     @callback
     def start_sending(_: HomeAssistant) -> None:
         """Wait for HA startup before regular uploads and backup-power events."""
         entry.async_on_unload(async_track_time_interval(hass, start_send, timedelta(minutes=5)))
-        data = {**entry.data, **entry.options}
-        if entity_id := emergency_entity(data):
+        if backup_entity:
             @callback
             def emergency_changed(event) -> None:
                 old, new = event.data.get("old_state"), event.data.get("new_state")
                 if old is not None and new is not None and old.state == new.state:
                     return
+                previous = emergency_status(data, old.state if old else None)
                 value = emergency_status(data, new.state if new else None)
-                entry.async_create_background_task(hass, _send(hass, entry, value), f"{DOMAIN}_emergency_{entry.entry_id}")
+                measurement = _prepare_measurement(hass, entry, value, observed_at=event.time_fired)
+                entry.async_create_background_task(
+                    hass,
+                    _send(hass, entry, measurement=measurement, record_transition=value is not None and value is not previous),
+                    f"{DOMAIN}_emergency_{entry.entry_id}",
+                )
 
-            entry.async_on_unload(async_track_state_change_event(hass, [entity_id], emergency_changed))
+            entry.async_on_unload(async_track_state_change_event(hass, [backup_entity], emergency_changed))
         start_send()
 
     entry.async_on_unload(async_at_started(hass, start_sending))
@@ -321,3 +410,8 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete local backup-power history when the integration is removed."""
+    await EmergencyQueue.storage(hass, entry.entry_id).async_remove()
